@@ -1,0 +1,46 @@
+version: 0.2
+
+env:
+  variables:
+    AWS_DEFAULT_REGION: us-east-1
+    ECR_BACKEND: weather-dashboard/backend
+    ECR_FRONTEND: weather-dashboard/frontend
+    ECS_CLUSTER: weather-dashboard-staging
+    NODE_OPTIONS: "--experimental-sqlite"
+
+phases:
+  install:
+    runtime-versions:
+      nodejs: 22
+    commands:
+      - echo "Installing backend dependencies..."
+      - cd backend && npm ci
+      - cd ..
+      - echo "Installing frontend dependencies..."
+      - cd frontend && npm ci
+      - cd ..
+
+  pre_build:
+    commands:
+      - echo "Running backend tests..."
+      - cd backend && npm run test:run
+      - cd ..
+      - echo "Running frontend tests..."
+      - cd frontend && npm test
+      - cd ..
+      - echo "Logging in to ECR..."
+      - aws ecr get-login-password --region $AWS_DEFAULT_REGION | docker login --username AWS --password-stdin $AWS_ACCOUNT_ID.dkr.ecr.$AWS_DEFAULT_REGION.amazonaws.com
+
+  build:
+    commands:
+      - echo "Building Docker images..."
+      - IMAGE_TAG=$(echo $CODEBUILD_RESOLVED_SOURCE_VERSION | cut -c 1-7)
+      - docker build -t $AWS_ACCOUNT_ID.dkr.ecr.$AWS_DEFAULT_REGION.amazonaws.com/$ECR_BACKEND:$IMAGE_TAG backend/
+      - docker build -t $AWS_ACCOUNT_ID.dkr.ecr.$AWS_DEFAULT_REGION.amazonaws.com/$ECR_FRONTEND:$IMAGE_TAG frontend/
+
+  post_build:
+    commands:
+      - echo "Pushing images to ECR..."
+      - docker push $AWS_ACCOUNT_ID.dkr.ecr.$AWS_DEFAULT_REGION.amazonaws.com/$ECR_BACKEND:$IMAGE_TAG
+      - docker push $AWS_ACCOUNT_ID.dkr.ecr.$AWS_DEFAULT_REGION.amazonaws.com/$ECR_FRONTEND:$IMAGE_TAG
+      - echo "Build complete"

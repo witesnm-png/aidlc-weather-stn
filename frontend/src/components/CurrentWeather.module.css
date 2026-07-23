@@ -1,0 +1,42 @@
+.current {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.35rem;
+}
+
+.main {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.icon {
+  font-size: 2.6rem;
+  line-height: 1;
+}
+
+.temp {
+  font-size: 2.4rem;
+  font-weight: 700;
+  color: #202124;
+  letter-spacing: -1px;
+}
+
+.description {
+  margin: 0;
+  font-size: 0.92rem;
+  color: #5f6368;
+  text-align: center;
+}
+
+.details {
+  display: flex;
+  gap: 1rem;
+  margin-top: 0.15rem;
+}
+
+.detail {
+  font-size: 0.82rem;
+  color: #80868b;
+}
