@@ -14,20 +14,16 @@ phases:
       nodejs: 22
     commands:
       - echo "Installing backend dependencies..."
-      - cd backend && npm ci
-      - cd ..
+      - cd backend && npm install && cd ..
       - echo "Installing frontend dependencies..."
-      - cd frontend && npm ci
-      - cd ..
+      - cd frontend && npm install && cd ..
 
   pre_build:
     commands:
       - echo "Running backend tests..."
-      - cd backend && npm run test:run
-      - cd ..
+      - cd backend && npm run test:run && cd ..
       - echo "Running frontend tests..."
-      - cd frontend && npm test
-      - cd ..
+      - cd frontend && npm test && cd ..
       - echo "Logging in to ECR..."
       - aws ecr get-login-password --region $AWS_DEFAULT_REGION | docker login --username AWS --password-stdin $AWS_ACCOUNT_ID.dkr.ecr.$AWS_DEFAULT_REGION.amazonaws.com
 
