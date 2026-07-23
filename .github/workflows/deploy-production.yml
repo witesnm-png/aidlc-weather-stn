@@ -87,3 +87,5 @@ jobs:
           ENI=$(aws ecs describe-tasks --cluster ${{ env.ECS_CLUSTER }} --tasks $TASK_ARN --query 'tasks[0].attachments[0].details[?name==`networkInterfaceId`].value' --output text)
           PUBLIC_IP=$(aws ec2 describe-network-interfaces --network-interface-ids $ENI --query 'NetworkInterfaces[0].Association.PublicIp' --output text)
           bash scripts/e2e-test.sh "http://$PUBLIC_IP"
+
+# Activated: 2026-07-23
