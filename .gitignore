@@ -19,3 +19,7 @@ Thumbs.db
 # IDE
 .vscode/
 .idea/
+
+# Secrets / exported docs
+setup aws cli*
+source.zip
