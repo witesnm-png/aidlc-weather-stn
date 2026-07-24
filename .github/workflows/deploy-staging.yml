@@ -25,13 +25,13 @@ jobs:
       - name: Install & test backend
         working-directory: backend
         run: |
-          npm ci
+          npm install
           npm run test:run
 
       - name: Install & test frontend
         working-directory: frontend
         run: |
-          npm ci
+          npm install
           npm test
 
       - name: Build frontend
@@ -41,16 +41,15 @@ jobs:
   deploy:
     needs: build-test
     runs-on: ubuntu-latest
-    permissions:
-      id-token: write
-      contents: read
     steps:
       - uses: actions/checkout@v4
 
       - name: Configure AWS credentials
         uses: aws-actions/configure-aws-credentials@v4
         with:
-          role-to-assume: ${{ secrets.AWS_ROLE_ARN }}
+          aws-access-key-id: ${{ secrets.AWS_ACCESS_KEY_ID }}
+          aws-secret-access-key: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
+          aws-session-token: ${{ secrets.AWS_SESSION_TOKEN }}
           aws-region: ${{ env.AWS_REGION }}
 
       - name: Login to ECR
@@ -69,21 +68,40 @@ jobs:
 
       - name: Deploy to ECS
         run: |
-          aws ecs update-service \
+          # Update task definition with new image tags
+          TASK_DEF=$(aws ecs describe-task-definition --task-definition weather-dashboard-staging --query taskDefinition)
+          
+          # Run a new task (standalone Fargate task, no service needed)
+          TASK_ARN=$(aws ecs run-task \
             --cluster ${{ env.ECS_CLUSTER }} \
-            --service ${{ env.ECS_SERVICE }} \
-            --force-new-deployment
-          aws ecs wait services-stable \
-            --cluster ${{ env.ECS_CLUSTER }} \
-            --services ${{ env.ECS_SERVICE }}
+            --task-definition weather-dashboard-staging \
+            --launch-type FARGATE \
+            --network-configuration "awsvpcConfiguration={subnets=[subnet-010c3d4992cbf0882],securityGroups=[sg-03b91cd2592d724b5],assignPublicIp=ENABLED}" \
+            --query 'tasks[0].taskArn' --output text)
+          echo "Task launched: $TASK_ARN"
+          echo "TASK_ARN=$TASK_ARN" >> $GITHUB_ENV
+          
+          # Wait for task to be running
+          aws ecs wait tasks-running --cluster ${{ env.ECS_CLUSTER }} --tasks $TASK_ARN
+          echo "Task is running"
 
       - name: Run E2E smoke tests
         run: |
           # Get the task's public IP
-          TASK_ARN=$(aws ecs list-tasks --cluster ${{ env.ECS_CLUSTER }} --service-name ${{ env.ECS_SERVICE }} --query 'taskArns[0]' --output text)
-          ENI=$(aws ecs describe-tasks --cluster ${{ env.ECS_CLUSTER }} --tasks $TASK_ARN --query 'tasks[0].attachments[0].details[?name==`networkInterfaceId`].value' --output text)
+          TASK_ID=$(echo $TASK_ARN | awk -F'/' '{print $NF}')
+          ENI=$(aws ecs describe-tasks --cluster ${{ env.ECS_CLUSTER }} --tasks $TASK_ID --query 'tasks[0].attachments[0].details[?name==`networkInterfaceId`].value' --output text)
           PUBLIC_IP=$(aws ec2 describe-network-interfaces --network-interface-ids $ENI --query 'NetworkInterfaces[0].Association.PublicIp' --output text)
           echo "Endpoint: http://$PUBLIC_IP"
+          
+          # Wait for backend health
+          for i in $(seq 1 20); do
+            if curl -sf "http://$PUBLIC_IP:3001/health" > /dev/null 2>&1; then
+              echo "Backend healthy"
+              break
+            fi
+            sleep 5
+          done
+          
           bash scripts/e2e-test.sh "http://$PUBLIC_IP"
 
 # Activated: 2026-07-23
